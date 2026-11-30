@@ -377,12 +377,13 @@ const loadDashBoard = async (date) => {
     const cal = Number(targetCalories);
     const protein = Number(targetProtein);
 
-    if(!Number.isFinite(cal) || cal <= 0) {
-      showToast("error", "칼로리를 입력해주세요.");
+    if (!Number.isSafeInteger(cal) || cal <= 0) {
+      showToast("error", "목표 칼로리는 1 이상의 정수로 입력해주세요.");
       return;
     }
-    if(!Number.isFinite(protein) || protein <= 0) {
-      showToast("error", "단백질을 입력해주세요.");
+
+    if (!Number.isSafeInteger(protein) || protein <= 0) {
+      showToast("error", "목표 단백질은 1 이상의 정수로 입력해주세요.");
       return;
     }
 
@@ -403,6 +404,7 @@ const loadDashBoard = async (date) => {
   if(updated) {
      setUser(updated);     
   }
+  
   else {
     setUser((prev) => (prev ? { ...prev, targetCalories: cal, targetProtein: protein } : prev));
   }

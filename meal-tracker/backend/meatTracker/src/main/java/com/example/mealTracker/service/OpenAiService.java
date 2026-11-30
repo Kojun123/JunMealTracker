@@ -69,8 +69,8 @@ public class OpenAiService {
                                                             "items", Map.of("type", "string"),
                                                             "maxItems", 5
                                                     ),
-                                                    "calories", Map.of("type", "number", "minimum", 0),
-                                                    "protein", Map.of("type", "number", "minimum", 0)
+                                                    "calories", Map.of("type", "integer", "minimum", 0),
+                                                    "protein", Map.of("type", "integer", "minimum", 0)
 
                                             ),
                                             "required", List.of("name", "count", "note", "assumption", "candidates", "calories", "protein")
@@ -112,6 +112,8 @@ public class OpenAiService {
                                     - 전체 수량에 대한 총합은 서버에서 계산하므로 반환하지 않는다.
                                     - 영양성분은 음수가 될 수 없다.
                                     - 단백질이 없는 음식은 protein을 0으로 반환한다.
+                                    - calories와 protein은 정수로 반환한다.
+                                    - 소수점이 발생하면 반올림하지 않고 소수점 이하를 버린다.
                                     
                                     [3. 사용자 직접 입력 우선 규칙]
                                     - 사용자가 명시한 영양성분은 모델의 추정값보다 우선한다.

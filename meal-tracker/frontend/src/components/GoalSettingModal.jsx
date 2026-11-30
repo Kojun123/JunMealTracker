@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export default function GoalSettingModal({
   open,
@@ -9,6 +9,23 @@ export default function GoalSettingModal({
   onClose,
   onSave,
 }) {
+
+  const [inputError, setInputError] = useState("");
+
+  const handleIntegerChange = (value, setter) => {
+    if (!/^\d*$/.test(value)) {
+      setInputError("목표값은 소수점 없이 정수로 입력해주세요.");
+      return;
+    }
+
+    setInputError("");
+    setter(value);
+  };
+
+  useEffect(() => {
+    if (open) setInputError("");
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -74,7 +91,7 @@ export default function GoalSettingModal({
               type="number"
               inputMode="numeric"
               value={targetCalories}
-              onChange={(e) => setTargetCalories(e.target.value)}
+              onChange={(e) => handleIntegerChange(e.target.value, setTargetCalories)}
               placeholder="예: 2000"
               className={[
                 "h-11 w-full rounded-2xl px-4 text-sm outline-none tabular-nums",
@@ -102,7 +119,7 @@ export default function GoalSettingModal({
               type="number"
               inputMode="numeric"
               value={targetProtein}
-              onChange={(e) => setTargetProtein(e.target.value)}
+              onChange={(e) => handleIntegerChange(e.target.value, setTargetProtein)}
               placeholder="예: 150"
               className={[
                 "h-11 w-full rounded-2xl px-4 text-sm outline-none tabular-nums",
@@ -119,6 +136,12 @@ export default function GoalSettingModal({
             />
           </div>
         </div>
+
+        {inputError && (
+          <p className="mt-3 text-sm text-rose-400" role="alert">
+            {inputError}
+          </p>
+        )}
 
         <div className="mt-6 flex items-center justify-end gap-2">
           <button

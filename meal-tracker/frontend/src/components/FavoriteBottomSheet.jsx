@@ -54,10 +54,35 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
     }
   }, [open]);
 
+  const handleIntegerChange = (value, setter) => {
+    
+    if (!/^\d*$/.test(value)) {
+      setError("칼로리와 단백질은 0 이상의 정수로 입력해주세요.");
+      setSuccessMessage("");
+      return;
+    }
+
+    setError("");
+    setter(value);
+  };
+
   const canAdd = useMemo(() => name.trim().length > 0, [name]);
 
   const addFavorite = async () => {
     if (!canAdd || savingRef.current) return;
+
+    const validNutrition = [calories, protein].every((value) => {
+    if (value === "") return true;
+
+    return /^\d+$/.test(value)
+      && Number.isSafeInteger(Number(value));
+    });
+
+    if (!validNutrition) {
+      setError("칼로리와 단백질은 0 이상의 정수로 입력해주세요.");
+      setSuccessMessage("");
+      return;
+    }
 
     savingRef.current = true;
     setSaving(true);
@@ -161,7 +186,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
         <div className="grid grid-cols-2 gap-2">
           <input
             value={calories}
-            onChange={(e) => setCalories(e.target.value)}
+            onChange={(e) => handleIntegerChange(e.target.value, setCalories)}
             inputMode="numeric"
             disabled={saving}
             placeholder="칼로리"
@@ -174,7 +199,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
           />
           <input
             value={protein}
-            onChange={(e) => setProtein(e.target.value)}
+            onChange={(e) => handleIntegerChange(e.target.value, setCalories)}
             inputMode="numeric"
             disabled={saving}
             placeholder="단백질"

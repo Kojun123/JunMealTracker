@@ -40,7 +40,7 @@ mybatis:
 
 openai:
   apiKey: ${OPENAI_API_KEY}
-  model: gpt-5.2
+  model: gpt-6.2-sol
 
 logging:
   level:

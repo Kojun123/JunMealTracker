@@ -21,6 +21,10 @@ const [user, setUser] = useState(null);
 const [summary, setSummary] = useState(null);
 const [items, setItems] = useState([]);
 
+const [dashboardLoading, setDashboardLoading] = useState(true);
+const [dashboardError, setDashboardError] = useState("");
+const dashboardRequestRef = useRef(0);
+
 // chat/ui
 const [input, setInput] = useState("");
 const [logs, setLogs] = useState([]);
@@ -142,11 +146,26 @@ const showToast = (type, message) => {
 const loadDashBoard = async (date) => {
   if (!date) date = dayjs().format("YYYY-MM-DD");
 
-  const res = await apiFetch(`/api/meal/today?date=${date}`, {
+  const requestId = ++dashboardRequestRef.current;
+
+  setDashboardLoading(true);
+  setDashboardError("");
+
+  // 이전 날짜 데이터 제거
+  setSummary(null);
+  setItems([]);
+  setLogs([]);
+
+  try {
+    const res = await apiFetch(`/api/meal/today?date=${date}`, {
       credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" }
     });
+  
+  
+  // 더 최근 요청이 있을 경우, 이 결과 무시
+  if (requestId !== dashboardRequestRef.current) return;
 
     if(res.status === 401) {
       navigate("/login");
@@ -154,13 +173,24 @@ const loadDashBoard = async (date) => {
     }
 
     if (!res.ok) {
-      showToast("error", "식단 조회에 실패했어요, 새로고침 후 다시 시도해주세요.");
-      return;
+      throw new Error("식단 조회 실패");
     }
 
     const data = await res.json();
 
+    if (requestId !== dashboardRequestRef.current) return;
+
     handleServerResponse(data);
+} catch (error) {
+   if (requestId !== dashboardRequestRef.current) return;
+
+   setDashboardError("해당 날짜의 식단을 불러오지 못했어요. 다시 시도해주세요.");
+   throw error;
+} finally {
+    if (requestId === dashboardRequestRef.current) {
+      setDashboardLoading(false);
+    }
+  }
 };
 
   const sendText = async (text) => {
@@ -508,7 +538,21 @@ const loadDashBoard = async (date) => {
 
       {/* stats */}
       <div className="mt-5">
-        <StatsCards summary={summary} user={user} itemsCount={items?.length ?? 0} />
+        {dashboardLoading ? (
+          <p className="text-sm text-slate-400" role="status">
+            식단을 불러오는 중이에요...
+          </p>
+        ) : dashboardError ? (
+          <p className="text-sm text-slate-400">
+            식단 조회 후 섭취량을 확인할 수 있어요.
+          </p>
+        ) : (
+          <StatsCards
+            summary={summary}
+            user={user}
+            itemsCount={items.length}
+          />
+        )}
       </div>
 
       {/* items + composer */}
@@ -523,7 +567,29 @@ const loadDashBoard = async (date) => {
 
         <div className="border-t border-white/10" />
 
-        {items.length === 0 ? (
+        {dashboardLoading ? (
+            <div className="px-5 py-6 text-sm text-slate-400 sm:px-6" role="status">
+              식단을 불러오는 중이에요...
+            </div>
+          ) : dashboardError ? (
+            <div className="px-5 py-6 sm:px-6">
+              <p className="text-sm text-rose-400" role="alert">
+                {dashboardError}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  loadDashBoard(selectedDate).catch((error) => {
+                    console.error("식단 재조회 실패:", error);
+                  });
+                }}
+                className="mt-3 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm text-slate-100 hover:bg-white/10"
+              >
+                다시 시도
+              </button>
+            </div>
+        ) : items.length === 0 ? (
           <div className="px-5 py-6 text-sm text-slate-300 sm:px-6">
             아직 기록이 없어요
           </div>

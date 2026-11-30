@@ -45,6 +45,7 @@ public class OpenAiService {
     public JsonNode parseMealAction(String userText) {
 
         try {
+
             Map<String, Object> schema = Map.of(
                     "type", "object",
                     "additionalProperties", false,
@@ -191,17 +192,21 @@ public class OpenAiService {
             return objectMapper.readTree(jsonText);
 
         } catch (WebClientResponseException e) {
-            logger.error("OpenAI status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw e;
+            // AI서버 응답 오류 반환 시
+            logger.error("OpenAI 요청 실패: status={}", e.getRawStatusCode());
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY, "AI 요청에 실패했습니다.", e
+            );
         }
         catch (ResponseStatusException e) {
             throw e;
         }
         catch (Exception e) {
-            return objectMapper.createObjectNode()
-                    .put("intent", "UNKNOWN")
-                    .put("assistantText", "GPT 파싱 실패. 입력을 더 구체적으로 써줘")
-                    .set("items", objectMapper.createArrayNode());
+            // 연결실패 응답해석실패 등
+            logger.error("AI 처리 실패: {}", e.getClass().getSimpleName());
+
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 처리에 실패했습니다.", e);
         }
     }
 

@@ -224,6 +224,7 @@ const loadDashBoard = async (date) => {
          }),
     });
 
+    // 요청 횟수 제한 안내
     if (res.status === 429) {
       const message = "요청이 너무 많아요, 잠시 후 다시 시도해주세요.";
 
@@ -237,6 +238,7 @@ const loadDashBoard = async (date) => {
       return false;
     }
 
+    // 응답 시간 초과 안내
     if (res.status === 504) {
       const message = "AI 응답이 지연되고 있어요, 잠시 후 다시 시도해주세요.";
 
@@ -247,6 +249,19 @@ const loadDashBoard = async (date) => {
           log.id === gptMsgId ? {...log, log:message, pending:false} : log
         )
       );
+      return false;
+    }    
+
+    // AI 서버 문제 안내
+    if (res.status === 502) {
+      const message = 'AI 서버에 문제가 발생했어요, 잠시 후 다시 시도해주세요.';
+
+      setInputError(message);
+
+      setLogs((prev) => 
+        prev.map((log) => 
+          log.id === gptMsgId ? {...log, log: message, pending:false } : log));
+
       return false;
     }
 

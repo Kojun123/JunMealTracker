@@ -64,8 +64,21 @@ public class MealService {
         JsonNode action = openAiService.parseMealAction(msg);
         JsonNode itemsNode = action.path("items");
 
-        if (!itemsNode.isArray() || itemsNode.isEmpty()) {
-            return buildResponse("기록할 음식이 없음", userId, mealDate);
+        // items가 배열이 아니라면 정상적인 ai 응답이 아니라는 전제
+        if (!itemsNode.isArray()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY, "AI응답을 처리하지 못했습니다."
+            );
+        }
+
+        if (itemsNode.isEmpty()) {
+            String assistantText = "입력에서 기록할 음식을 찾지 못했어요.";
+
+            insertLog(
+                    new MealLogRequest(userId, assistantText, Role.GPT), mealDate
+            );
+
+            return buildResponse(assistantText, userId, mealDate);
         }
 
         List<String> lines = new ArrayList<>();

@@ -1,86 +1,30 @@
-import { DayPicker } from "react-day-picker";
-import "react-day-picker/dist/style.css";
-import dayjs from "dayjs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
+import dayjs from "dayjs";
+import Icon from "./DashboardIcon";
+import useDialogFocus from "./useDialogFocus";
 
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 export default function DatePopover({ selectedDate, setSelectedDate }) {
   const [open, setOpen] = useState(false);
-  const btnRef = useRef(null);
-
-  const selected = useMemo(() => dayjs(selectedDate).toDate(), [selectedDate]);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    if (open) window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  const popover = open
-    ? createPortal(
-        <div
-          className="fixed inset-0 z-[9999]"
-          onMouseDown={() => setOpen(false)}
-        >
-          <div className="absolute inset-0 bg-black/30" />
-
-          <div
-            className="absolute left-1/2 top-[120px] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-3xl border border-white/12 bg-slate-950/80 p-3 text-slate-100 shadow-[0_24px_90px_-40px_rgba(0,0,0,0.95)] backdrop-blur"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <DayPicker
-              mode="single"
-              selected={selected}
-              onSelect={(d) => {
-                if (!d) return;
-                setSelectedDate(dayjs(d).format("YYYY-MM-DD"));
-                setOpen(false);
-              }}
-              classNames={{
-                months: "flex flex-col gap-3",
-                caption: "flex items-center justify-between px-2",
-                caption_label: "text-sm font-semibold text-slate-100",
-                nav: "flex items-center gap-2",
-                nav_button:
-                  "h-9 w-9 rounded-xl border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 transition",
-                head_cell: "text-[11px] font-semibold text-slate-400 py-2",
-                cell: "p-1",
-                day: "h-10 w-10 rounded-xl text-sm text-slate-200 hover:bg-white/10 transition",
-                day_selected:
-                  "bg-gradient-to-r from-sky-500 to-violet-500 text-white hover:opacity-95",
-                day_today: "border border-sky-400/40",
-                day_outside: "text-slate-600 hover:bg-white/5",
-              }}
-            />
-          </div>
-        </div>,
-        document.body
-      )
-    : null;
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={[
-          "inline-flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-semibold transition",
-          "border border-white/10 bg-white/5 text-slate-100",
-          "shadow-[0_10px_30px_-18px_rgba(0,0,0,0.8)] backdrop-blur",
-          "hover:bg-white/10 active:bg-white/10",
-        ].join(" ")}
-      >
-        <span className="text-slate-300">📅</span>
-        <span className="tabular-nums">{dayjs(selectedDate).format("YYYY.MM.DD")}</span>
-        <span className="text-xs font-medium text-slate-400">
-          ({dayjs(selectedDate).format("dd")})
-        </span>
-      </button>
-
-      {popover}
-    </>
-  );
+  const [month, setMonth] = useState(() => dayjs(selectedDate).startOf("month"));
+  const panel = useDialogFocus(open, () => setOpen(false));
+  const selected = dayjs(selectedDate);
+  const start = month.startOf("month").subtract(month.startOf("month").day(), "day");
+  const selectDate = date => { setSelectedDate(date.format("YYYY-MM-DD")); setOpen(false); };
+  return <div className="jm-date-controls">
+    <button className="jm-icon-button jm-previous" type="button" aria-label="이전 날짜" onClick={() => setSelectedDate(selected.subtract(1, "day").format("YYYY-MM-DD"))}><Icon name="chevron" size={16} /></button>
+    <button className="jm-date-button" type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setMonth(selected.startOf("month")); setOpen(true); }}><Icon name="calendar" size={17} /><span>{selected.format("YYYY.MM.DD")} <span className="jm-date-weekday">({weekdays[selected.day()]})</span></span></button>
+    <button className="jm-icon-button" type="button" aria-label="다음 날짜" onClick={() => setSelectedDate(selected.add(1, "day").format("YYYY-MM-DD"))}><Icon name="chevron" size={16} /></button>
+    {open && createPortal(<div className="jm-modal-overlay" onMouseDown={() => setOpen(false)}>
+      <div ref={panel} className="jm-dialog jm-calendar" role="dialog" aria-modal="true" aria-labelledby="calendar-title" onMouseDown={e => e.stopPropagation()}>
+        <div className="jm-calendar-header"><h2 id="calendar-title">{month.format("YYYY년 M월")}</h2><div className="jm-inline"><button type="button" className="jm-icon-button jm-previous" aria-label="이전 달" onClick={() => setMonth(month.subtract(1, "month"))}><Icon name="chevron" /></button><button type="button" className="jm-icon-button" aria-label="다음 달" onClick={() => setMonth(month.add(1, "month"))}><Icon name="chevron" /></button><button type="button" className="jm-icon-button" aria-label="달력 닫기" onClick={() => setOpen(false)}><Icon name="close" /></button></div></div>
+        <div className="jm-calendar-grid">{weekdays.map(day => <span className="jm-calendar-weekday" key={day}>{day}</span>)}{Array.from({ length: 42 }, (_, index) => {
+          const date = start.add(index, "day"), active = date.format("YYYY-MM-DD") === selectedDate, today = date.isSame(dayjs(), "day");
+          return <button type="button" key={date.format("YYYY-MM-DD")} aria-label={date.format("YYYY년 M월 D일")} aria-pressed={active} aria-current={today ? "date" : undefined} className={["jm-calendar-day", active ? "is-selected" : "", date.month() !== month.month() ? "is-outside" : ""].join(" ")} onClick={() => selectDate(date)}>{date.date()}</button>;
+        })}</div>
+        <button className="jm-button jm-calendar-today" type="button" onClick={() => selectDate(dayjs())}>오늘로 이동</button>
+      </div>
+    </div>, document.body)}
+  </div>;
 }

@@ -1,47 +1,11 @@
 import { useMemo, useRef, useState } from "react";
+import Icon from "./DashboardIcon";
 
-const Token = ({ token, onRemove }) => (
-  <span
-    className={[
-      "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs",
-      "border border-white/10 bg-white/5 text-slate-100",
-      "whitespace-nowrap",
-    ].join(" ")}
-  >
-    <span className="max-w-[160px] truncate">{token.name} ({token.calories}kcal, {token.protein}g) </span>
-    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-slate-200">
-      ×{token.qty}
-    </span>
-    <button
-      type="button"
-      onClick={onRemove}
-      className="rounded-full px-1.5 py-0.5 text-slate-300 hover:bg-white/10 hover:text-slate-100"
-      aria-label="remove"
-      title="삭제"
-    >
-      ×
-    </button>
-  </span>
-);
-
-const Chip = ({ label, onClick, tone = "normal" }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    title={label}
-    className={[
-      "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs",
-      "border border-white/10 bg-white/5 text-slate-100",
-      "hover:bg-white/10 active:scale-[0.98] transition",
-      "whitespace-nowrap max-w-[240px] truncate",
-      tone === "muted" ? "text-slate-300" : "",
-      tone === "add" ? "border-sky-300/30 text-sky-200 hover:bg-sky-400/10" : "",
-    ].join(" ")}
-  >
-    <span className="opacity-90">+</span>
-    <span className="truncate">{label}</span>
-  </button>
-);
+const Token = ({ token, onRemove }) => <span className="jm-token">
+  <span>{token.name}</span><span className="jm-token-qty">×{token.qty}</span>
+  <button type="button" onClick={onRemove} aria-label={`${token.name} 선택 취소`}><Icon name="close" size={14} /></button>
+</span>;
+const Chip = ({ label, onClick }) => <button type="button" onClick={onClick} className="jm-chip" title={label}><Icon name="plus" size={14} /><span>{label}</span></button>;
 
 export default function Composer({
   input,
@@ -129,116 +93,33 @@ export default function Composer({
     
   };
 
-  return (
-    <div className="border-t border-white/10 px-4 py-4 sm:px-5">
-       <fieldset disabled={loading} className="m-0 min-w-0 border-0 p-0">
-      {/* 최근 먹은 것 */}
-      {recentItems.length > 0 && (
-        <div className="mb-3">
-          <div className="mb-2 text-xs font-semibold text-slate-200">최근 먹은 것</div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {recentItems.map((item) => (
-              <Chip
-               key={item.id}
-               label={item.name}
-               tone="muted"
-               onClick={() => addToken(item)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
 
-      {/* 자주 먹는 것 */}
-      <div className="mb-3">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="text-xs font-semibold text-slate-200">자주 먹는 것</div>
-          <button
-            type="button"
-            onClick={onOpenFavoritesSheet}
-            className="text-[11px] text-slate-400 hover:text-slate-200 transition"
-          >
-            관리
-          </button>
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {favorites.map((x) => (
-            <Chip
-              key={`fav-${x.id}`}
-              label={x.name}
-              onClick={() => addToken(x)}
-            />
-          ))}
-          <Chip label="추가" tone="add" onClick={onOpenFavoritesSheet} />
-        </div>
-      </div>
-
-      {/* 입력창 */}
-      <div className="flex gap-2">
-        <div
-          onClick={() => textRef.current?.focus?.()}
-          className={[
-            "min-h-11 flex-1 rounded-2xl px-3 py-2",
-            "border border-white/10 bg-white/5 text-slate-100",
-            "shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]",
-            "focus-within:border-sky-300/60 focus-within:ring-4 focus-within:ring-sky-400/15",
-            "flex flex-wrap items-center gap-2",
-          ].join(" ")}
-        >
-          {tokens.map((t) => (
-            <Token
-              token = {t}
-              onRemove={() => removeTokenById(t.id)}
-            />
-          ))}
-
-          <input
-            ref={textRef}
-            value={input}
-            onChange={(e) => {              
-              setInput(e.target.value);              
+  return <div className="jm-composer">
+    <fieldset disabled={loading}>
+      <label htmlFor="meal-message" className="jm-composer-label">무엇을 드셨나요?</label>
+      <p id="meal-input-help" className="jm-composer-description">먹은 음식과 수량을 편하게 적어주세요.</p>
+      <div className={`jm-entry ${loading ? "is-loading" : ""}`}>
+        <div className="jm-entry-field">
+          {tokens.length > 0 && <div className="jm-tokens">{tokens.map(t => <Token key={t.id ?? t.name} token={t} onRemove={() => removeTokenById(t.id)} />)}</div>}
+          <input id="meal-message" ref={textRef} value={input} aria-describedby="meal-input-help meal-input-error"
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.isComposing || e.nativeEvent.isComposing) return;
+              if (e.key === "Backspace" && !(input ?? "").length && tokens.length) { e.preventDefault(); decLastToken(); }
+              if (e.key === "Enter") { e.preventDefault(); handleSend(); }
             }}
-            onKeyDown={(e) => {
-              if (e.isComposing) return;
-
-              if (e.key === "Backspace") {
-                if ((input ?? "").length === 0 && tokens.length > 0) {
-                  e.preventDefault();
-                  decLastToken();
-                }
-              }
-
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-            placeholder={tokens.length === 0 ? "ex) 계란 2개, 닭가슴살 1개" : ""}
-            className={[
-              "h-7 min-w-[120px] flex-1 bg-transparent text-sm outline-none",
-              "placeholder:text-slate-400",
-            ].join(" ")}
-          />
+            // placeholder={tokens.length ? "" : "예: 계란 2개, 닭가슴살 1개"}
+             />
         </div>
-
-        <button
-          onClick={handleSend}
-          disabled={loading}
-          type="button"
-          className={[
-            "h-11 shrink-0 rounded-2xl px-4 text-sm font-semibold transition",
-            "border border-white/10",
-            loading
-              ? "cursor-not-allowed bg-white/10 text-slate-400"
-              : "bg-white/5 text-slate-100 hover:bg-white/10",
-          ].join(" ")}
-        >
-          {loading ? "전송 중..." : "전송"}
+        <button onClick={handleSend} disabled={loading || !combinedText.trim()} type="button" className="jm-button jm-button-primary jm-send">
+          {loading ? <span className="jm-spinner" aria-hidden="true" /> : <Icon name="arrow" size={19} />}<span>{loading ? "기록하는 중" : "기록하기"}</span>
         </button>
       </div>
-
-      </fieldset>
-    </div>
-  );
+      <div className="jm-entry-hint"><span><Icon name="spark" size={14} />AI가 음식과 영양 정보를 정리해요</span><span className="jm-enter-hint">Enter로 기록</span></div>
+      <div className="jm-shortcuts">
+        {recentItems.length > 0 && <div className="jm-shortcut-row"><span className="jm-shortcut-label">최근 먹은 것</span><div className="jm-chips">{recentItems.map(item => <Chip key={item.id} label={item.name} onClick={() => addToken(item)} />)}</div></div>}
+        <div className="jm-shortcut-row"><span className="jm-shortcut-label">자주 먹는 것</span><div className="jm-chips">{favorites.map(item => <Chip key={`fav-${item.id}`} label={item.name} onClick={() => addToken(item)} />)}<button type="button" className="jm-chip jm-chip-add" onClick={onOpenFavoritesSheet}><Icon name="plus" size={14} />추가</button></div><button type="button" className="jm-text-button" onClick={onOpenFavoritesSheet}>관리</button></div>
+      </div>
+    </fieldset>
+  </div>;
 }

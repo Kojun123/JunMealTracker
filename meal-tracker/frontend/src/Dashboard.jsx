@@ -10,6 +10,8 @@ import FavoriteBottomSheet from "./components/FavoriteBottomSheet";
 import Swal from "sweetalert2";
 import DatePopover from "./components/DatePopover";
 import { apiFetch, setAccessToken } from "./lib/apiFetch";
+import Icon from "./components/DashboardIcon";
+import "./Dashboard.css";
 
 
 function Dashboard() {
@@ -478,353 +480,50 @@ const loadDashBoard = async (date) => {
     
   }
 
-  return (
-  <div className="min-h-dvh bg-slate-950 text-slate-100">
 
-    {/* toast */}
-              {toast && (
-                <div
-                  className="fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100%-2rem)] -translate-x-1/2"
-                  role="status"
-                >
-                  <div
-                    className={[
-                      "rounded-2xl border px-4 py-3 text-sm font-semibold backdrop-blur",
-                      toast.type === "success"
-                        ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-100"
-                        : "border-rose-400/20 bg-rose-500/10 text-rose-100",
-                    ].join(" ")}
-                  >
-                    {toast.message}
-                  </div>
-                </div>
-      )}
+  const selectedDay = dayjs(selectedDate);
+  const isToday = selectedDate === dayjs().format("YYYY-MM-DD");
+  const openEdit = item => {
+    setEditItem({ ...item });
+    setEditOpen(true);
+  };
+  const itemActions = item => <div className="jm-row-actions">
+    <button type="button" onClick={() => openEdit(item)} className="jm-icon-button" aria-label={`${item.name} 수정`} title="수정"><Icon name="edit" size={17} /></button>
+    <button type="button" onClick={() => onDelete(item)} disabled={deletingItemId !== null} className="jm-icon-button jm-delete" aria-label={`${item.name} 삭제`} title="삭제">{deletingItemId === item.id ? <span className="jm-spinner" /> : <Icon name="trash" size={17} />}</button>
+  </div>;
 
-    {/* background */}
-    <div className="pointer-events-none fixed inset-0 overflow-hidden">
-      <div className="absolute -top-24 left-1/2 h-72 w-[520px] -translate-x-1/2 rounded-full bg-sky-300/20 blur-3xl" />
-      <div className="absolute -bottom-24 left-1/3 h-72 w-[520px] -translate-x-1/2 rounded-full bg-fuchsia-400/15 blur-3xl" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.12)_1px,transparent_0)] [background-size:22px_22px]" />
+  return <div className="jm-app">
+    <a href="#meal-message" className="jm-skip-link">식단 입력으로 바로가기</a>
+    {toast && <div className={`jm-toast jm-toast-${toast.type}`} role={toast.type === "error" ? "alert" : "status"}><Icon name={toast.type === "success" ? "check" : "chat"} size={18} />{toast.message}</div>}
+    <EditItemModal open={editOpen} item={editItem} setItem={setEditItem} onClose={() => { setEditOpen(false); setEditItem(null); }} onSubmit={submitEdit} />
+    <GoalSettingModal key={goalOpen ? "goal-open" : "goal-closed"} open={goalOpen} targetCalories={targetCalories} setTargetCalories={setTargetCalories} targetProtein={targetProtein} setTargetProtein={setTargetProtein} onClose={() => setGoalOpen(false)} onSave={saveGoal} />
+    <FavoriteBottomSheet open={favSheetOpen} onClose={() => setFavSheetOpen(false)} favorites={favorites} setFavorites={setFavorites} reloadFavorites={loadFavorites} />
+    <div className="jm-shell">
+      <DashboardHeader user={user} onOpenGoal={() => setGoalOpen(true)} onLogout={async () => { await apiFetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); setAccessToken(null); navigate("/login"); }} />
+      <main id="main-content">
+        <div className="jm-page-heading"><div><h1>{isToday ? "오늘의 식단" : `${selectedDay.format("M월 D일")}의 식단`}</h1><p>먹은 거 대충 던지면 기록해주는 앱</p></div><DatePopover selectedDate={selectedDate} setSelectedDate={setSelectedDate} /></div>
+        <div className="jm-workspace">
+          <section className="jm-meals-panel" aria-labelledby="meals-title"><div className="jm-section-heading"><h2 id="meals-title">기록한 음식<span className="jm-count-badge">{items.length}</span></h2><span>{selectedDay.format("M월 D일")}의 기록</span></div>
+            {dashboardLoading ? <div className="jm-state" role="status"><span className="jm-spinner" />식단을 불러오는 중이에요…</div> : dashboardError ? <div className="jm-state jm-state-error"><p role="alert">{dashboardError}</p><button type="button" className="jm-button" onClick={() => loadDashBoard(selectedDate).catch(error => console.error("식단 재조회 실패:", error))}>다시 시도</button></div> : !items.length ? <div className="jm-empty"><Icon name="bowl" size={34} /><h3>아직 기록한 음식이 없어요</h3><p>아래 입력창에 먹은 음식을 적어 첫 기록을 남겨보세요.</p><button className="jm-text-button" type="button" onClick={() => document.getElementById("meal-message")?.focus()}>식단 입력하기<Icon name="arrow" size={16} /></button></div> : <>
+              <div className="jm-desktop-meals"><table><thead><tr><th scope="col">음식</th><th scope="col">수량</th><th scope="col" className="jm-numeric">칼로리</th><th scope="col" className="jm-numeric">단백질</th><th scope="col">시간</th><th scope="col"><span className="jm-sr-only">수정 및 삭제</span></th></tr></thead><tbody>{items.map(item => <tr key={item.id}><th scope="row">{item.name}</th><td>{item.count}개</td><td className="jm-numeric">{Math.round(item.calories).toLocaleString("ko-KR")}<span className="jm-unit"> kcal</span></td><td className="jm-numeric">{Math.round(item.protein).toLocaleString("ko-KR")}<span className="jm-unit"> g</span></td><td className="jm-time">{item.createdAt ? dayjs(item.createdAt).format("HH:mm") : "—"}</td><td>{itemActions(item)}</td></tr>)}</tbody></table></div>
+              <div className="jm-mobile-meals">{items.map(item => <article key={item.id} className="jm-mobile-meal"><div className="jm-mobile-meal-top"><h3>{item.name}</h3>{itemActions(item)}</div><div className="jm-mobile-meal-info"><span>{item.count}개</span><span>{Math.round(item.calories)} kcal</span><span>{Math.round(item.protein)} g</span><time>{item.createdAt ? dayjs(item.createdAt).format("HH:mm") : "—"}</time></div></article>)}</div>
+            </>}
+          </section>
+          <section className="jm-input-panel" aria-label="식단 기록">
+            <Composer input={input} setInput={setInput} onSend={send} loading={loading} recentItems={recentItems} favorites={favorites} onOpenFavoritesSheet={() => setFavSheetOpen(true)} />
+            <div id="meal-input-error" className={inputError ? "jm-input-error" : ""} role={inputError ? "alert" : undefined}>{inputError}</div>
+          </section>
+          <section className="jm-logs-panel" aria-labelledby="logs-title"><div className="jm-section-heading"><h2 id="logs-title"><Icon name="chat" size={19} />대화 로그</h2><span>{logs.length}개의 메시지</span></div>
+            {!logs.length ? <p className="jm-log-empty">식단을 기록하면 AI와 나눈 대화가 여기에 보여요.</p> : <div className="jm-logs" aria-live="polite" aria-relevant="additions text">{logs.map((log, index) => <article className={`jm-message ${log.role === "USER" ? "jm-message-user" : ""}`} key={log.id ?? index}><div className="jm-message-avatar" aria-hidden="true">{log.role === "USER" ? "나" : <Icon name="spark" size={17} />}</div><div className="jm-message-body"><div className="jm-message-meta"><strong>{log.role === "USER" ? "나" : "Meal AI"}</strong>{log.createdAt && <time>{dayjs(log.createdAt).format("HH:mm")}</time>}</div><p>{log.pending ? <span className="jm-pending"><span className="jm-spinner" />음식과 영양 정보를 정리하고 있어요…</span> : log.log}</p></div></article>)}</div>}
+          </section>
+          <aside className="jm-summary-panel" aria-labelledby="nutrition-title"><div className="jm-section-heading"><h2 id="nutrition-title">하루 영양 현황</h2><span>{selectedDay.format("M월 D일")} 기준</span></div>
+            {dashboardLoading ? <p className="jm-state" role="status">식단을 불러오는 중이에요…</p> : dashboardError ? <p className="jm-state">식단 조회 후 섭취량을 확인할 수 있어요.</p> : <StatsCards summary={summary} user={user} itemsCount={items.length} />}
+            <button type="button" className="jm-summary-goal" onClick={() => setGoalOpen(true)}>나의 하루 목표 설정<Icon name="arrow" size={16} /></button>
+          </aside>
+        </div>
+      </main>
+      <footer className="jm-footer"><span>Meal Tracker</span><span>한 끼씩, 나를 위한 기록.</span></footer>
     </div>
-
-    <div className="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-      <EditItemModal
-        open={editOpen}
-        item={editItem}
-        setItem={setEditItem}
-        onClose={() => {
-          setEditOpen(false);
-          setEditItem(null);
-        }}
-        onSubmit={submitEdit}
-      />
-
-      <GoalSettingModal
-        open={goalOpen}
-        targetCalories={targetCalories}
-        setTargetCalories={setTargetCalories}
-        targetProtein={targetProtein}
-        setTargetProtein={setTargetProtein}
-        onClose={() => setGoalOpen(false)}
-        onSave={saveGoal}
-      />
-
-        <FavoriteBottomSheet
-  open={favSheetOpen}
-  onClose={() => setFavSheetOpen(false)}
-  favorites={favorites}
-  setFavorites={setFavorites}
-  reloadFavorites={loadFavorites}
-/>    
-
-      {/* header */}
-      <div className="rounded-3xl border border-white/15 bg-white/10 p-5 shadow-[0_20px_70px_-30px_rgba(0,0,0,0.9)] backdrop-blur sm:p-6">
-        <DashboardHeader
-          user={user}
-          onOpenGoal={() => setGoalOpen(true)}
-          onLogout={async () => {
-            await apiFetch("/api/auth/logout", {
-              method: "POST",
-              credentials: "include",
-            }).catch(() => {});
-            setAccessToken(null);
-            navigate("/login");
-          }}
-        />
-      </div>
-
-      {/* stats */}
-      <div className="mt-5">
-        {dashboardLoading ? (
-          <p className="text-sm text-slate-400" role="status">
-            식단을 불러오는 중이에요...
-          </p>
-        ) : dashboardError ? (
-          <p className="text-sm text-slate-400">
-            식단 조회 후 섭취량을 확인할 수 있어요.
-          </p>
-        ) : (
-          <StatsCards
-            summary={summary}
-            user={user}
-            itemsCount={items.length}
-          />
-        )}
-      </div>
-
-      {/* items + composer */}
-      <section className="mt-6 rounded-3xl border border-white/15 bg-white/10 shadow-[0_20px_70px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
-        <div className="flex items-center justify-between px-5 py-4 sm:px-6">
-          <h2 className="text-base font-semibold text-slate-100">오늘 먹은 것</h2>
-
-          <div className="text-slate-200">
-            <DatePopover selectedDate={selectedDate} setSelectedDate={setSelectedDate} />
-          </div>
-        </div>
-
-        <div className="border-t border-white/10" />
-
-        {dashboardLoading ? (
-            <div className="px-5 py-6 text-sm text-slate-400 sm:px-6" role="status">
-              식단을 불러오는 중이에요...
-            </div>
-          ) : dashboardError ? (
-            <div className="px-5 py-6 sm:px-6">
-              <p className="text-sm text-rose-400" role="alert">
-                {dashboardError}
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  loadDashBoard(selectedDate).catch((error) => {
-                    console.error("식단 재조회 실패:", error);
-                  });
-                }}
-                className="mt-3 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm text-slate-100 hover:bg-white/10"
-              >
-                다시 시도
-              </button>
-            </div>
-        ) : items.length === 0 ? (
-          <div className="px-5 py-6 text-sm text-slate-300 sm:px-6">
-            아직 기록이 없어요
-          </div>
-        ) : (
-          <>
-            {/* Mobile cards */}
-            <div className="px-5 py-4 sm:hidden">
-              <div className="space-y-3">
-                {items.map((it) => (
-                  <div
-                    key={it.id}
-                    className="rounded-2xl border border-white/10 bg-slate-950/30 p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-100">
-                          {it.name}
-                        </div>
-                        <div className="mt-1 text-xs text-slate-400">
-                          {it.createdAt ? dayjs(it.createdAt).format("YYYY-MM-DD HH:mm") : "-"}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 gap-2">
-                        <button
-                          onClick={() => {
-                            setEditItem({
-                              id: it.id,
-                              name: it.name,
-                              count: it.count,
-                              calories: it.calories,
-                              protein: it.protein,
-                            });
-                            setEditOpen(true);
-                          }}
-                          className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-xs font-semibold text-slate-100 hover:bg-white/10"
-                          title="수정"
-                        >
-                          ✏️
-                        </button>
-
-                        <button
-                          onClick={() => onDelete(it)}
-                          disabled={deletingItemId !== null}
-                          className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-2 py-1 text-xs font-semibold text-rose-100 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                          title="삭제"
-                        >
-                          {deletingItemId === it.id ? "삭제 중..." : "🗑️"}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                      <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                        <div className="text-slate-400">수량</div>
-                        <div className="font-semibold text-slate-100">x{it.count}</div>
-                      </div>
-                      <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                        <div className="text-slate-400">칼로리</div>
-                        <div className="font-semibold text-slate-100">
-                          {Math.round(it.calories)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                        <div className="text-slate-400">단백질</div>
-                        <div className="font-semibold text-slate-100">
-                          {Math.round(it.protein)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Desktop table */}
-            <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full text-left text-sm">
-                <thead className="border-y border-white/10 text-xs text-slate-300">
-                  <tr>
-                    <th className="px-6 py-3">음식</th>
-                    <th className="px-6 py-3">수량</th>
-                    <th className="px-6 py-3">칼로리</th>
-                    <th className="px-6 py-3">단백질</th>
-                    <th className="px-6 py-3">시간</th>
-                    <th className="px-6 py-3 text-right"> </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {items.map((it) => (
-                    <tr key={it.id} className="hover:bg-white/5">
-                      <td className="px-6 py-3 font-semibold text-slate-100">{it.name}</td>
-                      <td className="px-6 py-3 text-slate-200">x{it.count}</td>
-                      <td className="px-6 py-3 text-slate-200">{Math.round(it.calories)}</td>
-                      <td className="px-6 py-3 text-slate-200">{Math.round(it.protein)}</td>
-                      <td className="px-6 py-3 text-slate-400">
-                        {it.createdAt ? dayjs(it.createdAt).format("YYYY-MM-DD HH:mm") : "-"}
-                      </td>
-                      <td className="px-6 py-3">
-                        <div className="flex justify-end gap-2">
-                          <button
-                            onClick={() => {
-                              setEditItem({
-                                id: it.id,
-                                name: it.name,
-                                count: it.count,
-                                calories: it.calories,
-                                protein: it.protein,
-                              });
-                              setEditOpen(true);
-                            }}
-                            className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-xs font-semibold text-slate-100 hover:bg-white/10"
-                            title="수정"
-                          >
-                            ✏️
-                          </button>
-
-                          <button
-                            onClick={() => onDelete(it)}
-                            disabled={deletingItemId !== null}
-                            className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-2 py-1 text-xs font-semibold text-rose-100 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                            title="삭제"
-                          >
-                            {deletingItemId === it.id ? "삭제 중..." : "🗑️"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-
-        <div className="border-t border-white/10" />
-
-        <div className="p-4 sm:p-5">          
-
-          <Composer
-              input={input}
-              setInput={setInput}
-              onSend={send}
-              loading={loading}
-              recentItems={recentItems}
-              favorites={favorites}
-              onOpenFavoritesSheet={() => setFavSheetOpen(true)}
-          />
-
-        {inputError && (
-          <p className="mt-2 text-sm text-rose-400" role="alert">
-            {inputError}
-          </p>
-        )}
-
-          
-        </div>
-      </section>
-
-      {/* chat logs */}
-      <section className="mt-6 rounded-3xl border border-white/15 bg-white/10 p-5 shadow-[0_20px_70px_-30px_rgba(0,0,0,0.9)] backdrop-blur sm:p-6">
-        <h3 className="text-base font-semibold text-slate-100">대화 로그</h3>
-
-        <div className="mt-3 space-y-3">
-          {logs.map((log, idx) => {
-            const isUser = log.role === "USER";
-            const time = log.createdAt ? dayjs(log.createdAt).format("HH:mm:ss") : null;
-
-            return (
-              <div
-                key={idx}
-                className={["flex", isUser ? "justify-end" : "justify-start"].join(" ")}
-              >
-                <div
-                  className={[
-                    "max-w-[80%] rounded-2xl border px-4 py-3 text-sm leading-relaxed",
-                    isUser
-                      ? "border-white/10 bg-slate-950/60 text-slate-100"
-                      : "border-white/10 bg-white/5 text-slate-100",
-                  ].join(" ")}
-                >
-                  <div className="mb-1 text-xs text-slate-300">
-                    {isUser ? "나" : "GPT"}
-                  </div>
-
-                  <div className="whitespace-pre-line text-slate-100">
-                    {log.pending ? <span className="animate-pulse">{log.log}</span> : log.log}
-                  </div>
-
-                  {time && (
-                    <div
-                      className={[
-                        "mt-1 text-[11px] text-slate-400",
-                        isUser ? "text-right" : "text-left",
-                      ].join(" ")}
-                    >
-                      {time}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <div className="mt-6 text-center text-[11px] text-slate-500">
-        © Meal Tracker
-      </div>
-    </div>
-  </div>
-
-
-
-);
-
-
+  </div>;
 }
-
-
 export default Dashboard;

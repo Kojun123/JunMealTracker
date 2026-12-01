@@ -9,3 +9,15 @@ html, body, #root {
 body {
   margin: 0;
 }
+
+/* 숫자 입력의 검증과 키보드 조작은 유지하고 기본 증감 버튼만 숨긴다. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

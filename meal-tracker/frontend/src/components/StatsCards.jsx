@@ -1,47 +1,21 @@
+const number = value => Math.max(0, Math.round(Number(value) || 0));
+const format = value => value.toLocaleString("ko-KR");
+
 export default function StatsCards({ summary, user, itemsCount }) {
-  const totalCalories = summary ? Math.round(summary.totalCalories) : 0;
-  const totalProtein = summary ? Math.round(summary.totalProtein) : 0;
-
-  const targetCalories = user ? Math.round(user.targetCalories ?? 0) : 0;
-  const targetProtein = user ? Math.round(user.targetProtein ?? 0) : 0;
-
-  const cardClass =
-    "rounded-2xl border border-white/10 bg-white/5 p-3 sm:p-4 backdrop-blur transition";
-
-  const labelClass = "text-sm text-slate-300";
-  const valueClass =
-    "mt-1 text-base font-semibold text-slate-100 sm:text-3xl whitespace-nowrap tabular-nums";
-  const unitClass =
-    "ml-1 text-xs font-medium text-slate-400 sm:ml-2 sm:text-base";
-
-  return (
-    <section className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-      {/* Calories */}
-      <div className={cardClass}>
-        <div className={labelClass}>칼로리</div>
-        <div className={valueClass}>
-          {totalCalories} / {targetCalories}
-          <span className={unitClass}>kcal</span>
-        </div>
-      </div>
-
-      {/* Protein */}
-      <div className={cardClass}>
-        <div className={labelClass}>단백질</div>
-        <div className={valueClass}>
-          {totalProtein} / {targetProtein}
-          <span className={unitClass}>g</span>
-        </div>
-      </div>
-
-      {/* Items */}
-      <div className={cardClass}>
-        <div className={labelClass}>기록</div>
-        <div className="mt-1 text-xl font-semibold text-slate-100 sm:text-3xl whitespace-nowrap tabular-nums">
-          {itemsCount}
-          <span className={unitClass}>items</span>
-        </div>
-      </div>
-    </section>
-  );
+  const nutrients = [
+    { name: "칼로리", value: number(summary?.totalCalories), target: number(user?.targetCalories), unit: "kcal", tone: "calories" },
+    { name: "단백질", value: number(summary?.totalProtein), target: number(user?.targetProtein), unit: "g", tone: "protein" },
+  ];
+  return <div className="jm-stats">
+    {nutrients.map(({ name, value, target, unit, tone }) => {
+      const percent = target > 0 ? Math.round(value / target * 100) : 0;
+      return <div className={`jm-nutrient jm-nutrient-${tone}`} key={name}>
+        <div className="jm-nutrient-heading"><span>{name}</span><span>{target > 0 ? `${percent}%` : "목표 미설정"}</span></div>
+        <div className="jm-nutrient-value"><strong>{format(value)}</strong><span>/ {format(target)} {unit}</span></div>
+        <progress max={100} value={Math.min(100, percent)} aria-label={`${name} 목표 달성률`} />
+        <p>{target > 0 ? <><strong>{format(Math.abs(target - value))} {unit}</strong>{value > target ? " 목표보다 더 섭취했어요" : " 목표까지 남았어요"}</> : "목표 설정에서 하루 기준을 정해보세요"}</p>
+      </div>;
+    })}
+    <div className="jm-record-count"><span>기록한 음식</span><strong>{itemsCount}<small>개</small></strong></div>
+  </div>;
 }

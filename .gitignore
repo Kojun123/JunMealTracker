@@ -2,6 +2,8 @@
 meal-tracker/DB/meal_mysql_data/
 local.env
 meal-tracker/frontend/src/components/GoalSettingModal.jsx
-mealEC2key.pem
+*.pem
 meal-tracker/frontend/.env
 meal_dump.sql
+**/meal_mysql_data/
+*.xml

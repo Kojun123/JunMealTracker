@@ -16,6 +16,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.mealTracker.domain.MealTrackerUser;
+import com.example.mealTracker.mapper.UserMapper;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import static org.mockito.Mockito.when;
 import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +34,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(JwtSecurityFlowTest.TestMeController.class)
 public class JwtSecurityFlowTest {
+
+    @MockitoBean
+    UserMapper users;
+
+    @Autowired
+    PasswordEncoder encoder;
 
     @Autowired
     MockMvc mockMvc;
@@ -66,7 +77,7 @@ public class JwtSecurityFlowTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true))
-                .andExpect(jsonPath("$.principal").value(1));
+                .andExpect(jsonPath("$.principal").value("test@test.com"));
     }
 
     //쿠키없을때 리프레시 하면 401 정상적으로 반환하는지 테스트
@@ -90,8 +101,14 @@ public class JwtSecurityFlowTest {
     //로그인 성공시 쿠키를 정상적으로 생성하는지 테스트
     @Test
     void login_success_sets_refresh_cookie_and_returns_access() throws Exception {
+        // 실제 계정에 의존하지 않고 비밀번호 검증과 쿠키 발급은 그대로 실행
+        MealTrackerUser user = new MealTrackerUser("test@test.com");
+        user.setId(1L);
+        user.setPassword(encoder.encode("1234"));
+        when(users.findByEmail(user.getEmail())).thenReturn(user);
+
         Map<String, String> body = Map.of(
-                "email", "test", "password", "1234"
+                "email", user.getEmail(), "password", "1234"
         );
 
         mockMvc.perform(post("/api/auth/login")

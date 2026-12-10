@@ -2,12 +2,6 @@ import { useMemo, useState, useRef, useEffect } from "react";
 import { BottomSheet } from "./BottomSheet";
 import { apiFetch } from "../lib/apiFetch";
 
-function toNumberOrNull(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return null;
-  return n;
-}
-
 function Row({ item, onDelete, disabled, deleting }) {
   return (
     <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
@@ -72,7 +66,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
     if (!canAdd || savingRef.current) return;
 
     const validNutrition = [calories, protein].every((value) => {
-    if (value === "") return true;
+
 
     return /^\d+$/.test(value)
       && Number.isSafeInteger(Number(value));
@@ -93,8 +87,8 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
       const item = {
         id: crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()),
         name: name.trim(),
-        calories: calories.trim() ? toNumberOrNull(calories) : null,
-        protein: protein.trim() ? toNumberOrNull(protein) : null,
+        calories: Number(calories),
+        protein: Number(protein),
       };
 
       const res = await apiFetch("/api/meal/favorite", {
@@ -118,7 +112,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
       // 즐겨찾기 리스트 조회
       try {
         await reloadFavorites();
-      } catch(error) {
+      } catch {
         // 즐겨찾기 리스트 조회 실패시
         setError("저장은 성공했지만 목록을 불러오지 못했어요");
       }
@@ -174,6 +168,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
           value={name}
           onChange={(e) => setName(e.target.value)}
           disabled={saving}
+          aria-label="음식 이름"
           placeholder="음식 이름  ex) xx 닭가슴살"
           className={[
             "h-11 w-full rounded-2xl px-4 text-sm outline-none",
@@ -189,7 +184,7 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
             onChange={(e) => handleIntegerChange(e.target.value, setCalories)}
             inputMode="numeric"
             disabled={saving}
-            placeholder="칼로리"
+            aria-label="1회분 칼로리(kcal)" placeholder="1회분 칼로리(kcal)"
             className={[
               "h-11 w-full rounded-2xl px-4 text-sm outline-none",
               "border border-white/10 bg-white/5 text-slate-100",
@@ -199,10 +194,10 @@ export default function FavoriteBottomSheet({ open, onClose, favorites, setFavor
           />
           <input
             value={protein}
-            onChange={(e) => handleIntegerChange(e.target.value, setCalories)}
+            onChange={(e) => handleIntegerChange(e.target.value, setProtein)}
             inputMode="numeric"
             disabled={saving}
-            placeholder="단백질"
+            aria-label="1회분 단백질(g)" placeholder="1회분 단백질(g)"
             className={[
               "h-11 w-full rounded-2xl px-4 text-sm outline-none",
               "border border-white/10 bg-white/5 text-slate-100",

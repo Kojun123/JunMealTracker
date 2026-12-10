@@ -14,8 +14,8 @@ public class FavoriteMealRequest
 {
     private String id; //uuid
     private String name; //food name
-    private int protein;
-    private int calories;
+    private Integer protein;
+    private Integer calories;
     private String userId;
 
 

@@ -67,6 +67,7 @@ export default function AppRouter() {
 
   useEffect(() => {
     const unsub = subscribeAccessToken((token) => {
+      if (token) setRestoreError(false);
       setAuthed(!!token);
       setLoading(false);
     });
@@ -102,6 +103,7 @@ export default function AppRouter() {
           </ProtectedRoute>
         }
       />
-    </Routes>
+      <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
   );
 }

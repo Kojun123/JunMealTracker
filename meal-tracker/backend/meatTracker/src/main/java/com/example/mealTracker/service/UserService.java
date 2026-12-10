@@ -33,6 +33,9 @@ public class UserService {
         int cal = vo.targetCalories() == null ? 0 : vo.targetCalories();
         int prot = vo.targetProtein() == null ? 0 : vo.targetProtein();
 
+        if (cal <= 0 || prot <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "목표값은 1 이상이어야 합니다.");
+        }
         int updated = userMapper.updateTargets(userId, cal, prot);
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "user not found");

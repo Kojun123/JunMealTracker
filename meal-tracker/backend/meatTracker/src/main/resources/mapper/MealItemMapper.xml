@@ -33,6 +33,20 @@
         WHERE user_id = #{userId}
     </select>
 
+    <select id="findFavoriteById" resultType="com.example.mealTracker.domain.MealFavorite">
+        SELECT
+            id,
+            user_id AS userId,
+            name,
+            protein,
+            calories,
+            sort_order AS sortOrder,
+            created_at AS createdAt
+        FROM meal_favorite
+        WHERE user_id = #{userId}
+            AND id = #{favoriteId}
+    </select>
+
     <update id="updateItem">
         UPDATE meal_item SET
         name = #{name},

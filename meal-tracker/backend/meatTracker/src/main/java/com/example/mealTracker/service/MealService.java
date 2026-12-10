@@ -35,85 +35,132 @@ public class MealService {
     @Transactional
     public MealMessageResponse handle(MealMessageRequest vo, String userId) {
         String msg = vo.message() == null ? "" : vo.message().trim();
-
-
-        // 식단기록할 날짜(프론트에서 선택되어 넘어옴)
         LocalDate mealDate = vo.date();
 
         if (mealDate == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "식단 날짜값이 비어있습니다.");
         }
 
-        if (msg.isBlank()) {
-            return buildResponse("빈 입력값입니다.", userId, mealDate);
-        }
-
         if (msg.length() > 200) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "식단 입력은 200자 이내로 입력해주세요."
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "식단 입력은 200자 이내로 입력해주세요.");
         }
 
-        // AI 호출 횟수 확인
-        aiRateLimitService.checkLimit(userId);
-
-        //유저 요청 로그저장
-        insertLog(new MealLogRequest(userId, msg, Role.USER), mealDate);
-
-        JsonNode action = openAiService.parseMealAction(msg);
-        JsonNode itemsNode = action.path("items");
-
-        // items가 배열이 아니라면 정상적인 ai 응답이 아니라는 전제
-        if (!itemsNode.isArray()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, "AI응답을 처리하지 못했습니다."
-            );
+        List<MealItem> items = buildFavoriteItems(vo.favorites(), userId, mealDate);
+        boolean hasFavorites = !items.isEmpty();
+        if (!hasFavorites && msg.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "기록할 음식을 입력해주세요.");
         }
 
-        if (itemsNode.isEmpty()) {
-            String assistantText = "입력에서 기록할 음식을 찾지 못했어요.";
-
-            insertLog(
-                    new MealLogRequest(userId, assistantText, Role.GPT), mealDate
-            );
-
-            return buildResponse(assistantText, userId, mealDate);
+        List<String> descriptions = new ArrayList<>();
+        for (MealItem item : items) {
+            descriptions.add(item.getName() + " ×" + item.getCount());
+        }
+        if (!msg.isBlank()) descriptions.add(msg);
+        String userText = String.join(", ", descriptions);
+        if (userText.codePointCount(0, userText.length()) > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "한 번에 기록할 음식이 너무 많아요.");
         }
 
-        List<String> lines = new ArrayList<>();
-        double addPro = 0;
-        double addCal = 0;
-
-        for (JsonNode it : itemsNode) {
-            String rawName = it.path("name").asText(); // 사용자가 입력한 음식이름
-            int count = it.path("count").asInt(1); // 음식수량~
-            if (count < 1) count = 1;
-            int calories = it.path("calories").asInt(0) * count;
-            int protein = it.path("protein").asInt(0) * count;
-
-            insertItem(rawName, count, calories, protein, userId, mealDate);
-
-            addPro += protein;
-            addCal += calories;
-
-            lines.add(rawName + " x" + count + " 단백질 : " + protein + " 칼로리 : " + calories);
+        String reply = "즐겨찾기에 저장한 영양값으로 기록했어요.";
+        if (!msg.isBlank()) {
+            aiRateLimitService.checkLimit(userId);
+            JsonNode action = openAiService.parseMealAction(msg);
+            if (action == null || !action.path("items").isArray()) throw invalidAiResponse();
+            JsonNode foods = action.path("items");
+            if (foods.isEmpty()) {
+                reply = hasFavorites ? "추가 입력에서 음식을 찾지 못해 즐겨찾기만 기록했어요."
+                        : "입력에서 기록할 음식을 찾지 못했어요.";
+            } else {
+                for (JsonNode food : foods) {
+                    String name = food.path("name").textValue();
+                    if (name == null || name.isBlank()) throw invalidAiResponse();
+                    int count = readInteger(food.path("count"), 1);
+                    double calories = readInteger(food.path("calories"), 0);
+                    double protein = readInteger(food.path("protein"), 0);
+                    items.add(new MealItem(name.trim(), count, calories * count, protein * count, userId, mealDate));
+                }
+                String explanation = action.path("assistantText").asText("").trim();
+                reply = (hasFavorites ? reply + "\n" : "")
+                        + (explanation.isEmpty() ? "식단을 기록했어요." : explanation)
+                        + "\nAI가 계산한 영양값은 실제와 다를 수 있어요.";
+            }
         }
 
-        String assistantText =
-                String.join("\n", action.path("assistantText").asText() )
-                        + "\n총 단백질 : " + addPro
-                        + " 총 칼로리 : " + addCal;
-
-        //gpt응답 로그 저장
-        insertLog(new MealLogRequest(userId, assistantText, Role.GPT), mealDate);
-        return buildResponse(assistantText, userId, mealDate);
+        // 모든 항목의 검증이 끝난 뒤 식단과 대화 로그를 함께 저장한다.
+        insertLog(new MealLogRequest(userId, userText, Role.USER), mealDate);
+        double calories = 0;
+        double protein = 0;
+        for (MealItem item : items) {
+            mealItemMapper.insertItem(item);
+            calories += item.getCalories();
+            protein += item.getProtein();
+        }
+        String totals = items.isEmpty() ? "" : "\n이번 기록 합계 " + Math.round(calories)
+                + "kcal · 단백질 " + Math.round(protein) + "g";
+        // meal_log.log는 500자다. 합계는 남기고 긴 설명만 줄인다.
+        int limit = 500 - totals.length();
+        if (reply.codePointCount(0, reply.length()) > limit) {
+            reply = reply.substring(0, reply.offsetByCodePoints(0, limit - 1)) + "…";
+        }
+        reply += totals;
+        insertLog(new MealLogRequest(userId, reply, Role.GPT), mealDate);
+        return buildResponse(reply, userId, mealDate);
     }
 
-    // 먹은 것 기록.
-    private void insertItem(String name, int addCount, double addCal, double addPro, String userId, LocalDate mealDate) {
-        MealItem item = new MealItem(name, addCount, addCal, addPro, userId, mealDate);
-        mealItemMapper.insertItem(item);
+    private int readInteger(JsonNode value, int minimum) {
+        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() < minimum) {
+            throw invalidAiResponse();
+        }
+        return value.intValue();
+    }
+
+    private ResponseStatusException invalidAiResponse() {
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 응답을 처리하지 못했습니다.");
+    }
+
+    private List<MealItem> buildFavoriteItems(
+             List<FavoriteSelectionRequest> selections,
+             String userId,
+             LocalDate mealDate
+    ) {
+        List<MealItem> items = new ArrayList<>();
+
+        if (selections == null || selections.isEmpty()) {
+            return items;
+        }
+
+        // 이름과 수량을 포함한 대화 로그가 500자를 넘는 요청은 조회 전에 거른다.
+        if (selections.size() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "한 번에 기록할 음식이 너무 많아요.");
+        }
+
+        for (FavoriteSelectionRequest selection : selections) {
+            // 즐겨찾기 id or 수량이 비었을경우
+            if (selection == null || selection.id() == null || selection.id().isBlank() || selection.quantity() == null || selection.quantity() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "즐겨찾기 ID와 수량을 확인해주세요.");
+            }
+
+            MealFavorite favorite = mealItemMapper.findFavoriteById(userId, selection.id());
+
+            if (favorite == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "선택한 즐겨찾기를 찾을 수 없습니다.");
+            }
+
+            int quantity = selection.quantity();
+
+            double calories = (double) favorite.getCalories() * quantity;
+            double protein = (double) favorite.getProtein() * quantity;
+
+            items.add(new MealItem(
+                    favorite.getName(),
+                    quantity,
+                    calories,
+                    protein,
+                    userId,
+                    mealDate
+            ));
+        }
+        return items;
     }
 
     public void insertLog(MealLogRequest vo, LocalDate mealDate) {
@@ -184,6 +231,12 @@ public class MealService {
     }
 
     public void updateItem(UpdateItemRequest vo) {
+        if (vo.getName() == null || vo.getName().isBlank() || vo.getCount() <= 0
+                || !Double.isFinite(vo.getCalories()) || vo.getCalories() < 0
+                || !Double.isFinite(vo.getProtein()) || vo.getProtein() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "음식명과 수량, 영양값을 확인해주세요.");
+        }
+        vo.setName(vo.getName().trim());
         MealItem item = vo.toEntity();
         int updated = mealItemMapper.updateItem(item);
 
@@ -195,6 +248,12 @@ public class MealService {
     }
 
     public void insertFavoriteMeal(FavoriteMealRequest vo) {
+        if (vo.getId() == null || vo.getId().isBlank() || vo.getName() == null || vo.getName().isBlank()
+                || vo.getCalories() == null || vo.getCalories() < 0
+                || vo.getProtein() == null || vo.getProtein() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "음식명과 1회분 영양값을 확인해주세요.");
+        }
+        vo.setName(vo.getName().trim());
         MealFavorite item = vo.toEntity();
         int i = mealItemMapper.insertFavorites(item);
 
@@ -202,14 +261,12 @@ public class MealService {
     }
 
     public void deleteFavoriteMeal(FavoriteMealRequest vo) {
-        MealFavorite item = vo.toEntity();
+        // 삭제 요청에는 영양 정보가 없으므로 소유자와 ID만 사용한다.
+        MealFavorite item = MealFavorite.builder().id(vo.getId()).userId(vo.getUserId()).build();
         int i = mealItemMapper.deleteFavorites(item);
 
         if (i == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
-
-
-
 
 }
 

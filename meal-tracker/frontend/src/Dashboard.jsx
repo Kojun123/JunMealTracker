@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback, useLayoutEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs"; //날짜 포맷
 import EditItemModal from "./components/EditItemModal";
@@ -53,7 +53,18 @@ const [favSheetOpen, setFavSheetOpen] = useState(false);
 
 const [favorites, setFavorites] = useState([]);
 
-const loadFavorites = async () => {
+const activeDate = useRef(selectedDate);
+useLayoutEffect(() => { activeDate.current = selectedDate; }, [selectedDate]);
+
+const timer = useRef(null);
+useEffect(() => () => clearTimeout(timer.current), []);
+const showToast = useCallback((type, message) => {
+  clearTimeout(timer.current);
+  setToast({ type, message });
+  timer.current = setTimeout(() => setToast(null), 2500);
+}, []);
+
+const loadFavorites = useCallback(async () => {
   const res = await apiFetch("/api/meal/favorite", {
     method: "GET",
     credentials: "include"
@@ -61,7 +72,7 @@ const loadFavorites = async () => {
 
   if (res.status === 401){
     navigate("/login");
-    throw new Error("Unauthorized");    
+    throw new Error("Unauthorized");
   }
 
   if (!res.ok) {
@@ -76,8 +87,7 @@ const loadFavorites = async () => {
   }
 
   setFavorites(list);
-
-};
+}, [navigate]);
 
 const recentItems = (items ?? [])
   .slice()
@@ -100,52 +110,13 @@ const recentItems = (items ?? [])
 
 
 
-//=======================useEffect=======================
-useEffect(() => {
-  (async () => {
-    const user = await apiFetch("/api/auth/me", {
-        credentials: "include",
-        method: "POST",
-        headers: { "Content-Type" : "application/json" }
-    });
-
-    if (user.status === 401) {
-      navigate("/login");
-      return;
-    }
-    
-    const data = await user.json();
-    setUser(data);
-    
-  })();
+const handleServerResponse = useCallback(res => {
+  setSummary(res.todaySummary);
+  setItems(res.items ?? []);
+  setLogs(res.chatLog ?? []);
 }, []);
 
-useEffect(() => {
-  if (!user) return;
-  setTargetCalories(user.targetCalories ?? 2000);
-  setTargetProtein(user.targetProtein ?? 150);
-
-  loadFavorites().catch((error) => {
-    console.error("즐겨찾기 목록 조회 실패:", error);
-    showToast("error", "즐겨찾기 목록 조회에 실패했어요, 새로고침 후 다시 시도해주세요.");
-  });
-}, [user]);
-
-useEffect(() => {
-  loadDashBoard(selectedDate).catch((error) => {
-    console.error("식단 조회 실패:", error);
-    showToast("error", "식단 조회에 실패했어요, 잠시 후 다시 시도해주세요.");
-});
-}, [selectedDate]);
-
-//=======================useEffect=======================
-
-const showToast = (type, message) => {
-    setToast({type, message});
-    setTimeout(() => setToast(null), 2500)
-}
-
-const loadDashBoard = async (date) => {
+const loadDashBoard = useCallback(async (date) => {
   if (!date) date = dayjs().format("YYYY-MM-DD");
 
   const requestId = ++dashboardRequestRef.current;
@@ -164,8 +135,8 @@ const loadDashBoard = async (date) => {
       method: "POST",
       headers: { "Content-Type": "application/json" }
     });
-  
-  
+
+
   // 더 최근 요청이 있을 경우, 이 결과 무시
   if (requestId !== dashboardRequestRef.current) return;
 
@@ -193,127 +164,100 @@ const loadDashBoard = async (date) => {
       setDashboardLoading(false);
     }
   }
-};
+}, [navigate, handleServerResponse]);
 
-  const sendText = async (text) => {
-    const trimmed = (text ?? "").trim();
-    if (!trimmed || loading) return false;
+useEffect(() => {
+  let active = true;
+  (async () => {
+    const res = await apiFetch("/api/auth/me", { method: "POST" });
+    if (!res.ok) throw new Error("사용자 조회 실패");
+    const profile = await res.json();
+    if (!active) return;
+    setUser(profile);
+    setTargetCalories(profile.targetCalories ?? 2000);
+    setTargetProtein(profile.targetProtein ?? 150);
+  })().catch(() => {
+    if (active) showToast("error", "사용자 정보를 불러오지 못했어요. 새로고침해 주세요.");
+  });
+  return () => { active = false; };
+}, [showToast]);
 
-   setLoading(true);
+useEffect(() => {
+  loadFavorites().catch(() => showToast("error", "즐겨찾기 목록을 불러오지 못했어요. 새로고침해 주세요."));
+}, [loadFavorites, showToast]);
 
-    const userMsgId = crypto.randomUUID();
-    const gptMsgId = crypto.randomUUID();
-    const now = new Date().toISOString();
+useEffect(() => {
+  setInputError("");
+  loadDashBoard(selectedDate).catch(error => console.error("식단 조회 실패", error));
+}, [selectedDate, loadDashBoard]);
 
-    setLogs(prev => [      
-      { id: userMsgId, role: "USER", log: trimmed, createdAt: now, pending: false},
-      ...prev
-    ]);
-
-    setLogs(prev => [
-      {id: gptMsgId, role: "GPT", log: "", createdAt: now, pending: true},
-      ...prev
-    ])
-  
-    try {
-    const res = await apiFetch("/api/meal/item", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-         message: trimmed,
-         date: selectedDate
-         }),
-    });
-
-    // 요청 횟수 제한 안내
-    if (res.status === 429) {
-      const message = "요청이 너무 많아요, 잠시 후 다시 시도해주세요.";
-
-      setInputError(message);
-
-      setLogs((prev) => 
-        prev.map((log) =>
-          log.id === gptMsgId ? {...log, log:message, pending:false} : log
-        )
-      );
-      return false;
-    }
-
-    // 응답 시간 초과 안내
-    if (res.status === 504) {
-      const message = "AI 응답이 지연되고 있어요, 잠시 후 다시 시도해주세요.";
-
-      setInputError(message);
-
-      setLogs((prev) => 
-        prev.map((log) => 
-          log.id === gptMsgId ? {...log, log:message, pending:false} : log
-        )
-      );
-      return false;
-    }    
-
-    // AI 서버 문제 안내
-    if (res.status === 502) {
-      const message = 'AI 서버에 문제가 발생했어요, 잠시 후 다시 시도해주세요.';
-
-      setInputError(message);
-
-      setLogs((prev) => 
-        prev.map((log) => 
-          log.id === gptMsgId ? {...log, log: message, pending:false } : log));
-
-      return false;
-    }
-
-    if (!res.ok) throw new Error("서버 응답 오류");   
-
-    const data = await res.json();
-
-    handleServerResponse(data);
-
-    const gptText = data.assistantText ?? "기록 완료";
-    const gptAt = data.createdAt ?? new Date().toISOString();
-
-    setLogs((prev) =>
-      prev.map((log) =>
-        log.id === gptMsgId
-          ? { ...log, log: gptText, createdAt: gptAt, pending: false }
-          : log
-      )
-    );
-    return true;
-    } catch (e) {
-      console.error(e);
-      setLogs((prev) =>
-      prev.map((log) =>
-        log.id === gptMsgId
-          ? { ...log, log: "오류가 발생했어요. 다시 시도해주세요.", pending: false }
-          : log
-      )
-    );
-      showToast("error", "메시지 전송에 실패했어요.");
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  
-
-  };
-  
- const send = async(textArg) => {
-  const text = (textArg ?? input).trim();
-
-  if (!text || loading) return false;
-
-  if (text.length > 200) {
-    setInputError("식단 입력은 200자 이내로 작성해주세요.");
+const send = async ({ message, favorites, preview }) => {
+  if (!preview || loading || deletingItemRef.current) return false;
+  if (message.length > 200 || [...preview].length > 500) {
+    setInputError(message.length > 200
+      ? "최근 음식과 직접 입력한 내용은 합쳐서 200자까지 기록할 수 있어요."
+      : "한 번에 기록할 음식이 너무 많아요. 나눠서 기록해 주세요.");
     return false;
   }
 
+  const requestId = dashboardRequestRef.current;
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
   setInputError("");
-  return await sendText(text);  
+  setLoading(true);
+  setLogs(prev => [
+    { id, role: "GPT", log: "", createdAt, pending: true },
+    { id: id + "-user", role: "USER", log: preview, createdAt },
+    ...prev,
+  ]);
+
+  const fail = reason => {
+    if (activeDate.current === selectedDate) {
+      setInputError(reason);
+      setLogs(prev => prev.map(log => log.id === id
+        ? { ...log, log: reason, pending: false } : log));
+    } else {
+      showToast("error", selectedDate + " · " + reason);
+    }
+    return false;
+  };
+
+  try {
+    const res = await apiFetch("/api/meal/item", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, favorites, date: selectedDate }),
+    });
+    if (!res.ok) {
+      const errors = {
+        400: "음식과 수량을 확인해 주세요.",
+        404: "선택한 즐겨찾기를 찾지 못했어요. 해당 음식을 빼고 다시 선택해 주세요.",
+        429: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
+        502: "AI 분석에 실패했어요. 잠시 후 다시 시도해 주세요.",
+        504: "AI 응답이 늦어지고 있어요. 기록을 확인한 뒤 다시 시도해 주세요.",
+      };
+      return fail(errors[res.status] ?? "기록에 실패했어요. 잠시 후 다시 시도해 주세요.");
+    }
+
+    const data = await res.json();
+    // 전송 중 날짜가 바뀌면 이전 날짜의 응답으로 현재 화면을 덮지 않는다.
+    if (activeDate.current !== selectedDate) {
+      showToast("success", selectedDate + " 요청을 처리했어요. 해당 날짜에서 결과를 확인해 주세요.");
+    } else if (requestId !== dashboardRequestRef.current) {
+      await loadDashBoard(selectedDate).catch(() =>
+        showToast("error", "요청은 처리됐지만 목록을 새로 불러오지 못했어요."));
+    } else {
+      dashboardRequestRef.current++;
+      setDashboardLoading(false);
+      setDashboardError("");
+      handleServerResponse(data);
+    }
+    return true;
+  } catch {
+    return fail("저장 여부를 확인하지 못했어요. 다시 보내기 전에 식단 목록을 확인해 주세요.");
+  } finally {
+    setLoading(false);
+  }
 };
 
   //아이템 삭제
@@ -333,13 +277,13 @@ const loadDashBoard = async (date) => {
         confirmButtonText: '삭제',
         cancelButtonText: '취소'
     });
-  
+
 
     if(!result.isConfirmed) return;
     setDeletingItemId(item.id);
 
     let res;
-    
+
     try{
       res = await apiFetch(`/api/meal/item/${item.id}`, {
         method: "DELETE",
@@ -354,7 +298,7 @@ const loadDashBoard = async (date) => {
     if (res.status === 401) {
       navigate("/login");
       return;
-    }  
+    }
 
     if (!res.ok) {
       showToast("error", "삭제에 실패했어요.");
@@ -363,7 +307,7 @@ const loadDashBoard = async (date) => {
 
     // 삭제 성공 시
     try {
-      await loadDashBoard(selectedDate);
+      if (activeDate.current === selectedDate) await loadDashBoard(selectedDate);
       showToast("success", "삭제되었어요.");
     } catch (error) {
       console.error("삭제 후 대시보드 로드 실패:", error);
@@ -372,6 +316,20 @@ const loadDashBoard = async (date) => {
   } finally {
     setDeletingItemId(null);
     deletingItemRef.current = false;
+    }
+  };
+
+  const [saving, setSaving] = useState(false);
+  const saveModal = async (save) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await save();
+    } catch (error) {
+      console.error("저장 결과 확인 실패", error);
+      showToast("error", "저장 결과를 확인하지 못했어요. 연결 상태를 확인해 주세요.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -389,42 +347,24 @@ const loadDashBoard = async (date) => {
       return;
     }
 
-      const res = await apiFetch("/api/auth/target", {
-    method: "PUT",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ targetCalories: cal, targetProtein: protein }),
-  });
-
-  if (!res.ok) {
-    showToast("error", "저장에 실패했어요.");
-    return;
-  }
-
-    const updated = await res.json().catch(() => null);
-
-  if(updated) {
-     setUser(updated);     
-  }
-  
-  else {
-    setUser((prev) => (prev ? { ...prev, targetCalories: cal, targetProtein: protein } : prev));
-  }
-
-  showToast("success", "목표가 설정되었어요");
-  setGoalOpen(false);
-  }
-
-
-  function handleServerResponse(res) {    
-    setSummary(res.todaySummary);
-    setItems(res.items ?? []);
-    setLogs(res.chatLog ?? []);
-  }
+    const res = await apiFetch("/api/auth/target", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetCalories: cal, targetProtein: protein }),
+    });
+    if (!res.ok) {
+      showToast("error", "목표를 저장하지 못했어요.");
+      return;
+    }
+    const updated = await res.json();
+    setUser(prev => ({ ...prev, ...updated }));
+    showToast("success", "목표가 설정되었어요.");
+    setGoalOpen(false);
+  };
 
   const submitEdit = async() => {
     if (!editItem) return;
-    
+
     const name = (editItem.name ?? "").trim();
     const count = Number(editItem.count);
     const calories = Number(editItem.calories);
@@ -434,16 +374,16 @@ const loadDashBoard = async (date) => {
       showToast("error", "음식명을 입력해주세요.");
       return;
     }
-    if (!Number.isFinite(count) || count <= 0) {
-      showToast("error", "수량을 올바르게 입력해주세요.");
+    if (!Number.isSafeInteger(count) || count <= 0) {
+      showToast("error", "수량은 1 이상의 정수로 입력해 주세요.");
       return;
     }
-    if (!Number.isFinite(calories) || calories < 0) {
-      showToast("error", "칼로리를 올바르게 입력해주세요.");
+    if (editItem.calories === "" || !Number.isSafeInteger(calories) || calories < 0) {
+      showToast("error", "칼로리는 0 이상의 정수로 입력해 주세요.");
       return;
     }
-    if (!Number.isFinite(protein) || protein < 0) {
-      showToast("error", "단백질을 올바르게 입력해주세요.");
+    if (editItem.protein === "" || !Number.isSafeInteger(protein) || protein < 0) {
+      showToast("error", "단백질은 0 이상의 정수로 입력해 주세요.");
       return;
     }
 
@@ -459,25 +399,16 @@ const loadDashBoard = async (date) => {
       return;
     }
 
-    const data = await res.json().catch(() => null);
-
-    // 수정 요청은 이미 성공했으므로 모달은 닫음
     setEditOpen(false);
     setEditItem(null);
-
-    try{
-       if(data) {
-        handleServerResponse(data);
-      } else {
-        await loadDashBoard(selectedDate);
-      }      
-
+    try {
+      if (activeDate.current === selectedDate) await loadDashBoard(selectedDate);
       showToast("success", "변경사항이 반영되었어요.");
     } catch (error) {
       console.error("수정 후 대시보드 로드 실패:", error);
       showToast("error", "변경 후 데이터 로드에 실패했어요.");
     }
-    
+
   }
 
 
@@ -488,15 +419,15 @@ const loadDashBoard = async (date) => {
     setEditOpen(true);
   };
   const itemActions = item => <div className="jm-row-actions">
-    <button type="button" onClick={() => openEdit(item)} className="jm-icon-button" aria-label={`${item.name} 수정`} title="수정"><Icon name="edit" size={17} /></button>
-    <button type="button" onClick={() => onDelete(item)} disabled={deletingItemId !== null} className="jm-icon-button jm-delete" aria-label={`${item.name} 삭제`} title="삭제">{deletingItemId === item.id ? <span className="jm-spinner" /> : <Icon name="trash" size={17} />}</button>
+    <button type="button" disabled={loading || deletingItemId !== null} onClick={() => openEdit(item)} className="jm-icon-button" aria-label={`${item.name} 수정`} title="수정"><Icon name="edit" size={17} /></button>
+    <button type="button" onClick={() => onDelete(item)} disabled={loading || deletingItemId !== null} className="jm-icon-button jm-delete" aria-label={`${item.name} 삭제`} title="삭제">{deletingItemId === item.id ? <span className="jm-spinner" /> : <Icon name="trash" size={17} />}</button>
   </div>;
 
   return <div className="jm-app">
     <a href="#meal-message" className="jm-skip-link">식단 입력으로 바로가기</a>
     {toast && <div className={`jm-toast jm-toast-${toast.type}`} role={toast.type === "error" ? "alert" : "status"}><Icon name={toast.type === "success" ? "check" : "chat"} size={18} />{toast.message}</div>}
-    <EditItemModal open={editOpen} item={editItem} setItem={setEditItem} onClose={() => { setEditOpen(false); setEditItem(null); }} onSubmit={submitEdit} />
-    <GoalSettingModal key={goalOpen ? "goal-open" : "goal-closed"} open={goalOpen} targetCalories={targetCalories} setTargetCalories={setTargetCalories} targetProtein={targetProtein} setTargetProtein={setTargetProtein} onClose={() => setGoalOpen(false)} onSave={saveGoal} />
+    <EditItemModal open={editOpen} item={editItem} setItem={setEditItem} saving={saving} onClose={() => { if (saving) return; setEditOpen(false); setEditItem(null); }} onSubmit={() => saveModal(submitEdit)} />
+    <GoalSettingModal key={goalOpen ? "goal-open" : "goal-closed"} open={goalOpen} targetCalories={targetCalories} setTargetCalories={setTargetCalories} targetProtein={targetProtein} setTargetProtein={setTargetProtein} saving={saving} onClose={() => !saving && setGoalOpen(false)} onSave={() => saveModal(saveGoal)} />
     <FavoriteBottomSheet open={favSheetOpen} onClose={() => setFavSheetOpen(false)} favorites={favorites} setFavorites={setFavorites} reloadFavorites={loadFavorites} />
     <div className="jm-shell">
       <DashboardHeader user={user} onOpenGoal={() => setGoalOpen(true)} onLogout={async () => { await apiFetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); setAccessToken(null); navigate("/login"); }} />
@@ -510,11 +441,11 @@ const loadDashBoard = async (date) => {
             </>}
           </section>
           <section className="jm-input-panel" aria-label="식단 기록">
-            <Composer input={input} setInput={setInput} onSend={send} loading={loading} recentItems={recentItems} favorites={favorites} onOpenFavoritesSheet={() => setFavSheetOpen(true)} />
+            <Composer input={input} setInput={setInput} onSend={send} loading={loading} disabled={deletingItemId !== null} recentItems={recentItems} favorites={favorites} onOpenFavoritesSheet={() => setFavSheetOpen(true)} />
             <div id="meal-input-error" className={inputError ? "jm-input-error" : ""} role={inputError ? "alert" : undefined}>{inputError}</div>
           </section>
           <section className="jm-logs-panel" aria-labelledby="logs-title"><div className="jm-section-heading"><h2 id="logs-title"><Icon name="chat" size={19} />대화 로그</h2><span>{logs.length}개의 메시지</span></div>
-            {!logs.length ? <p className="jm-log-empty">식단을 기록하면 AI와 나눈 대화가 여기에 보여요.</p> : <div className="jm-logs" aria-live="polite" aria-relevant="additions text">{logs.map((log, index) => <article className={`jm-message ${log.role === "USER" ? "jm-message-user" : ""}`} key={log.id ?? index}><div className="jm-message-avatar" aria-hidden="true">{log.role === "USER" ? "나" : <Icon name="spark" size={17} />}</div><div className="jm-message-body"><div className="jm-message-meta"><strong>{log.role === "USER" ? "나" : "Meal AI"}</strong>{log.createdAt && <time>{dayjs(log.createdAt).format("HH:mm")}</time>}</div><p>{log.pending ? <span className="jm-pending"><span className="jm-spinner" />음식과 영양 정보를 정리하고 있어요…</span> : log.log}</p></div></article>)}</div>}
+            {!logs.length ? <p className="jm-log-empty">식단을 입력하면 기록 결과가 여기에 보여요.</p> : <div className="jm-logs" aria-live="polite" aria-relevant="additions text">{logs.map((log, index) => <article className={`jm-message ${log.role === "USER" ? "jm-message-user" : ""}`} key={log.id ?? index}><div className="jm-message-avatar" aria-hidden="true">{log.role === "USER" ? "나" : <Icon name="spark" size={17} />}</div><div className="jm-message-body"><div className="jm-message-meta"><strong>{log.role === "USER" ? "나" : "Meal AI"}</strong>{log.createdAt && <time>{dayjs(log.createdAt).format("HH:mm")}</time>}</div><p>{log.pending ? <span className="jm-pending"><span className="jm-spinner" />음식과 영양 정보를 정리하고 있어요…</span> : log.log}</p></div></article>)}</div>}
           </section>
           <aside className="jm-summary-panel" aria-labelledby="nutrition-title"><div className="jm-section-heading"><h2 id="nutrition-title">하루 영양 현황</h2><span>{selectedDay.format("M월 D일")} 기준</span></div>
             {dashboardLoading ? <p className="jm-state" role="status">식단을 불러오는 중이에요…</p> : dashboardError ? <p className="jm-state">식단 조회 후 섭취량을 확인할 수 있어요.</p> : <StatsCards summary={summary} user={user} itemsCount={items.length} />}

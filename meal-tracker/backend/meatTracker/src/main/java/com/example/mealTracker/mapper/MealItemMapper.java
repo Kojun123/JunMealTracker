@@ -19,6 +19,7 @@ public interface MealItemMapper {
 
     List<MealItem> findItemsByUser(@Param("userId") String userId, @Param("mealDate") LocalDate date);
     TodaySummary findSummaryByUser(@Param("userId") String userId);
+    MealFavorite findFavoriteById(@Param("userId") String userId, @Param("favoriteId") String favoriteId);
 
     List<FavoriteMealResponse> findFavoritesByUser(@Param("userId") String userId);
     int insertFavorites(MealFavorite item);

@@ -1,0 +1,83 @@
+.rp {padding:32px 0 80px;font-variant-numeric:tabular-nums}
+.rp-back,.rp p,.rp small,.rp-axis {color:var(--jm-muted)}
+.rp h2 {font-size:19px;font-weight:650;margin-bottom:8px}
+.rp .jm-icon-button {font-size:24px}
+.rp-summary,.rp-grid {display:grid;gap:20px;grid-template-columns:repeat(3,1fr)}
+.rp-summary>div {border-top:2px solid currentColor;padding:16px 0}
+.rp-summary strong,.rp-number {display:block;font-size:32px;margin:5px 0}
+.rp .calories {color:var(--jm-green)}
+.rp .protein {color:var(--jm-amber)}
+.rp-panel {min-width:0;padding:24px;border:1px solid var(--jm-border);border-radius:18px;background:var(--jm-surface);margin-top:20px}
+.rp-key {margin:18px 0;color:var(--jm-muted)}
+.rp-key span:before {content:"";display:inline-block;width:10px;height:10px;background:var(--jm-green);margin-right:6px;border-radius:3px}
+.rp-key span+span:before {background:var(--jm-amber);margin-left:16px}
+.rp-scroll {overflow:auto;padding:10px 0 34px}
+.rp-bars {position:relative;display:flex;height:190px;min-width:800px;margin-left:50px;border-bottom:1px solid var(--jm-border)}
+.rp-goal {position:absolute;width:100%;border-top:1px dashed #8294a4;text-indent:-48px;color:var(--jm-muted);pointer-events:none}
+.rp-bars button {position:relative;flex:1;display:flex;align-items:end;justify-content:center;gap:2px;cursor:pointer}
+.rp-bars button:hover,.rp-bars button[aria-pressed=true] {background:#ffffff12}
+.rp-bars i {width:30%;background:currentColor;border-radius:4px 4px 0 0}
+.rp-bars small {position:absolute;top:102%}
+.rp-bars button[aria-pressed=true] small {color:white;text-decoration:underline}
+.rp-detail {display:flex;gap:16px;flex-wrap:wrap;padding:14px;background:var(--jm-raised);border-radius:10px}
+.rp-grid {grid-template-columns:2fr 1fr}
+.rp label {display:block;margin:14px 0}
+.rp input,.rp select {display:block;width:100%;background:var(--jm-bg);padding:12px;border-radius:9px;margin-top:6px;border:1px solid var(--jm-border)}
+.rp-line {position:relative;height:150px;background:repeating-linear-gradient(transparent 0 49px,var(--jm-border) 49px 50px)}
+.rp-line svg {width:100%;height:100%}
+.rp-line button {position:absolute;transform:translate(-50%,-50%);width:22px;height:26px;cursor:pointer}
+.rp-line button:after {content:"";display:block;margin:auto;width:10px;height:10px;background:#99caff;border-radius:50%}
+.rp-axis {display:flex;justify-content:space-between}
+.rp summary {cursor:pointer;margin:10px 0}
+.rp details button {margin:4px}
+@media(max-width:740px){
+.rp-grid {grid-template-columns:1fr;gap:0}
+.rp-summary {grid-template-columns:1fr 1fr;gap:10px}
+.rp-summary>div:first-child {grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0}
+.rp-summary strong {font-size:23px}
+.rp-panel {padding:16px}
+.rp-detail {flex-direction:column;gap:4px}
+.jm-header {flex-wrap:wrap;gap:4px;padding-block:10px}
+}
+.rp-line {margin:16px 0 0 52px;background:linear-gradient(to bottom,transparent 9.7%,var(--jm-border) 10%,transparent 10.6%,transparent 49.7%,var(--jm-border) 50%,transparent 50.6%,transparent 89.7%,var(--jm-border) 90%,transparent 90.6%)}
+.rp-tick {position:absolute;right:calc(100% + 8px);transform:translateY(-50%)}
+.rp-axis {margin-left:52px;padding-inline:4%}
+.rp h2 small {font-size:13px}
+.rp-picker-trigger {padding:10px 14px;font-weight:650;cursor:pointer}
+.rp-picker {margin:auto;padding:0;width:min(340px,calc(100vw - 32px));max-height:90dvh;color:var(--jm-ink);background:var(--jm-surface);border:1px solid var(--jm-border);border-radius:18px;box-shadow:0 18px 64px #0007}
+.rp-picker::backdrop {background:#060c15a6;backdrop-filter:blur(3px)}
+.rp-picker-body {padding:16px}
+.rp-picker-nav {display:grid;grid-template-columns:44px 1fr 44px;font-weight:650}
+.rp-picker-nav button:not(:nth-child(2)) {font-size:24px}
+.rp-picker-label {margin:8px 0 12px;text-align:center;background:var(--jm-raised);color:var(--jm-muted);padding:4px;border-radius:8px;font-size:12px}
+.rp-options {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;min-height:244px}
+.rp-options.years {grid-template-columns:repeat(4,1fr)}
+.rp-picker button {min-height:44px;border-radius:10px;cursor:pointer}
+.rp-picker :is(.rp-options,.rp-picker-nav) button:enabled:hover {background:var(--jm-raised)}
+.rp-picker .rp-options button[aria-pressed=true] {background:#304337;color:var(--jm-green);box-shadow:inset 0 0 0 1px var(--jm-green);font-weight:700}
+.rp .rp-picker button:disabled {opacity:.35;cursor:not-allowed}
+.rp-picker-actions {display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--jm-border)}
+.rp-period {display:flex;gap:3px;padding:4px;background:var(--jm-surface);border-radius:12px}
+.rp-period button {padding:9px 23px;border-radius:9px;color:var(--jm-muted);cursor:pointer}
+.rp-period button[aria-pressed=true] {background:var(--jm-green);color:#152119;font-weight:700}
+.rp-bars.rp-week {min-width:0}
+.rp-week i {max-width:28px}
+.rp-week small {white-space:nowrap;line-height:1.4}
+.rp-scroll:has(.rp-week) {padding-bottom:48px}
+@media(max-width:740px){.rp-period button{flex:1}.rp .jm-date-controls strong{font-size:13px}}
+.rp-picker-trigger,.rp-measure-date {display:inline-flex;align-items:center;gap:8px}
+.rp-measure-date {width:100%;justify-content:space-between;background:var(--jm-bg);border:1px solid var(--jm-border);padding:12px;margin-top:6px;border-radius:9px;cursor:pointer}
+.rp-picker-head {display:flex;align-items:center;justify-content:space-between;font-size:17px}
+.rp-picker-head button {width:44px;font-size:24px}
+.rp-picker input {margin-bottom:10px}
+.rp-weekdays,.rp-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+.rp-weekdays {padding:5px 0;background:var(--jm-raised);color:var(--jm-muted);border-radius:8px}
+.rp-days {margin-top:8px;grid-auto-rows:44px;align-content:start;min-height:264px}
+.rp-days button:enabled:hover {background:var(--jm-raised)}
+.rp-days button[aria-current=date] {text-decoration:underline;text-underline-offset:5px}
+.rp .rp-days button[aria-pressed=true] {background:var(--jm-green);color:#152119;font-weight:700}
+
+.rp-days .rp-in-week {background:#304337;color:var(--jm-green)}
+.rp .rp-week-preview {text-align:center;color:var(--jm-green);font-weight:600;margin-top:10px}
+.rp .jm-date-controls .rp-picker-trigger {white-space:nowrap}
+@media(max-width:420px){.rp .jm-date-controls .rp-picker-trigger {padding-inline:2px;font-size:13px}}

@@ -1,5 +1,6 @@
 import { Routes, Route } from "react-router-dom";
 import { useEffect, useState } from "react";
+import Report from "./Report";
 import Dashboard from "./Dashboard";
 import Signup from "./Signup";
 import Login from "./Login";
@@ -103,6 +104,7 @@ export default function AppRouter() {
           </ProtectedRoute>
         }
       />
+      <Route path="/report" element={<ProtectedRoute {...{loading,authed,restoreError}}><Report /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
   );

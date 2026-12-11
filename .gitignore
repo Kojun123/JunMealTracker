@@ -6,4 +6,3 @@ meal-tracker/frontend/src/components/GoalSettingModal.jsx
 meal-tracker/frontend/.env
 meal_dump.sql
 **/meal_mysql_data/
-*.xml

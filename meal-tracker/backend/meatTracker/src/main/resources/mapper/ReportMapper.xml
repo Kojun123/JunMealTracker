@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.mealTracker.mapper.ReportMapper">
+
+    <resultMap id="intakeResult"
+               type="com.example.mealTracker.mapper.ReportMapper$Intake">
+        <constructor>
+            <arg column="date" javaType="java.time.LocalDate"/>
+            <arg column="calories" javaType="_double"/>
+            <arg column="protein" javaType="_double"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="weightResult"
+               type="com.example.mealTracker.mapper.ReportMapper$Weight">
+        <constructor>
+            <arg column="date" javaType="java.time.LocalDate"/>
+            <arg column="kg" javaType="java.math.BigDecimal"/>
+        </constructor>
+    </resultMap>
+
+    <select id="meals" resultMap="intakeResult">
+        SELECT
+            meal_date AS date,
+            SUM(calories) AS calories,
+            SUM(protein) AS protein
+        FROM meal_item
+        WHERE user_id = #{email}
+          AND meal_date >= #{start}
+          AND meal_date &lt; #{end}
+        GROUP BY meal_date
+        ORDER BY meal_date
+    </select>
+
+    <select id="weights" resultMap="weightResult">
+        SELECT measured_on AS date, kg
+        FROM body_weight
+        WHERE email = #{email}
+          AND measured_on >= #{start}
+          AND measured_on &lt; #{end}
+        ORDER BY measured_on
+    </select>
+
+    <insert id="save">
+        INSERT INTO body_weight (email, measured_on, kg)
+        VALUES (#{email}, #{date}, #{kg})
+        ON DUPLICATE KEY UPDATE kg = #{kg}
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM body_weight
+        WHERE email = #{email}
+          AND measured_on = #{date}
+    </delete>
+
+</mapper>
